@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <title>Biblioteka Pro</title>
+  <style>
+    body { font-family: Arial, sans-serif; display: flex; gap: 30px; padding: 20px; }
+    .col-left { width: 300px; }
+    .col-right { flex: 1; }
+    .card { border: 1px solid #ccc; padding: 15px; margin-bottom: 20px; border-radius: 5px; }
+    .message { padding: 10px; margin-bottom: 10px; border-radius: 4px; display: none; }
+    .ok { background: #d4edda; color: #155724; display: block; }
+    .err { background: #f8d7da; color: #721c24; display: block; }
+    .pagination { margin-top: 20px; display: flex; gap: 10px; align-items: center; }
+  </style>
+</head>
+<body>
+
+  <!-- LEWA KOLUMNA: Dodawanie i Filtrowanie -->
+  <div class="col-left">
+    <div id="feedback" class="message"></div>
+
+    <div class="card">
+      <h3>📚 Dodaj Książkę</h3>
+      <form id="addForm">
+        <input type="text" id="title" placeholder="Tytuł" required><br><br>
+        <input type="text" id="author" placeholder="Autor" required><br><br>
+        <input type="number" id="year" placeholder="Rok" required><br><br>
+        <input type="text" id="genre" placeholder="Gatunek"><br><br>
+        <button type="submit">Dodaj</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h3>🔍 Wyszukiwarka</h3>
+      <input type="text" id="searchInput" placeholder="Szukaj (Tytuł/Autor)"><br><br>
+      <select id="availSelect">
+        <option value="">Status (Wszystkie)</option>
+        <option value="true">Tylko Dostępne</option>
+        <option value="false">Tylko Wypożyczone</option>
+      </select><br><br>
+      <button onclick="applySearch()">Szukaj</button>
+      <button onclick="clearFilters()">Wyczyść</button>
+    </div>
+  </div>
+
+  <!-- PRAWA KOLUMNA: Lista i Edycja -->
+  <div class="col-right">
+    
+    <div id="editPanel" class="card" style="display:none; background-color: #f9f9f9;">
+      <h3>✏️ Edytuj Książkę</h3>
+      <form id="editForm">
+        <input type="hidden" id="editId">
+        <input type="text" id="editTitle">
+        <input type="text" id="editAuthor">
+        <input type="number" id="editYear">
+        <input type="checkbox" id="editAvailable"> Dostępna
+        <br><br>
+        <button type="submit">Zapisz Zmiany</button>
+        <button type="button" onclick="closeEdit()">Anuluj</button>
+      </form>
+    </div>
+
+    <h2>Katalog (<span id="totalResults">0</span> wyników)</h2>
+    <ul id="bookList"></ul>
+
+    <div class="pagination">
+      <button id="btnPrev" onclick="changePage(-1)">← Poprzednia</button>
+      <span id="pageInfo">Strona 1 z 1</span>
+      <button id="btnNext" onclick="changePage(1)">Następna →</button>
+    </div>
+  </div>
+
+  <script>
+    // STAN APLIKACJI
+    let currentPage = 1;
+    let PAGE_LIMIT = 5;
+    // Zapamiętane filtry, żeby zmiana strony nie resetowała wyszukiwania
+    let activeFilters = { search: "", available: "" };
+
+    // 1. ZARZĄDZANIE KOMUNIKATAMI (Znikają po 3s)
+    function showMessage(text, type, duration = 3000) {
+      const el = document.getElementById("feedback");
+      el.textContent = text;
+      el.className = `message ${type}`;
+      setTimeout(() => { el.className = "message"; }, duration);
+    }
+
+    // 2. POBIERANIE DANYCH (Wzorzec 3 + 4)
+    async function loadPage(page) {
+      currentPage = page;
+      
+      const params = new URLSearchParams();
+      params.append("page", page);
+      params.append("limit", PAGE_LIMIT);
+      
+      if (activeFilters.search) params.append("search", activeFilters.search);
+      if (activeFilters.available) params.append("available", activeFilters.available);
+
+      const res = await fetch(`/books/?${params.toString()}`);
+      const data = await res.json();
+
+      document.getElementById("totalResults").textContent = data.total;
+      
+      const list = document.getElementById("bookList");
+      list.innerHTML = data.items.map(b => `
+        <li id="book-${b.id}" style="margin-bottom: 10px;">
+          <strong>${b.title}</strong> (${b.year}) — ${b.author}[${b.available ? 'Dostępna' : 'Wypożyczona'}]
+          <button onclick="openEdit(${b.id})">Edytuj</button>
+          <button onclick="deleteBook(${b.id})">Usuń</button>
+        </li>
+      `).join("");
+
+      document.getElementById("pageInfo").textContent = `Strona ${data.page} z ${data.pages}`;
+      document.getElementById("btnPrev").disabled = (data.page <= 1);
+      document.getElementById("btnNext").disabled = (data.page >= data.pages);
+    }
+
+    function changePage(delta) {
+      loadPage(currentPage + delta);
+    }
+
+    // 3. WYSZUKIWANIE
+    function applySearch() {
+      activeFilters.search = document.getElementById("searchInput").value.trim();
+      activeFilters.available = document.getElementById("availSelect").value;
+      loadPage(1); // Po filtracji zawsze wracamy na stronę 1
+    }
+
+    function clearFilters() {
+      document.getElementById("searchInput").value = "";
+      document.getElementById("availSelect").value = "";
+      activeFilters = { search: "", available: "" };
+      loadPage(1);
+    }
+
+    // 4. DODAWANIE (Wzorzec 1)
+    document.getElementById("addForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = {
+        title: document.getElementById("title").value,
+        author: document.getElementById("author").value,
+        year: parseInt(document.getElementById("year").value),
+        genre: document.getElementById("genre").value || "Unknown"
+      };
+
+      const res = await fetch("/books/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+
+      if (res.ok) {
+        showMessage("Książka dodana pomyślnie!", "ok");
+        document.getElementById("addForm").reset();
+        loadPage(currentPage); // Odśwież obecną stronę
+      } else {
+        showMessage("Błąd dodawania książki.", "err");
+      }
+    });
+
+    // 5. USUWANIE (Wzorzec 2)
+    async function deleteBook(id) {
+      if (!confirm("Na pewno usunąć?")) return;
+      const res = await fetch(`/books/${id}`, { method: "DELETE" });
+      if (res.status === 204) {
+        showMessage("Książka usunięta.", "ok");
+        loadPage(currentPage); // Zamiast usuwać węzeł, lepiej odświeżyć stronę (ze względu na paginację)
+      }
+    }
+
+    // 6. EDYCJA IN-PLACE (Wzorzec 5)
+    async function openEdit(id) {
+      const res = await fetch(`/books/${id}`);
+      const book = await res.json();
+      
+      document.getElementById("editId").value = book.id;
+      document.getElementById("editTitle").value = book.title;
+      document.getElementById("editAuthor").value = book.author;
+      document.getElementById("editYear").value = book.year;
+      document.getElementById("editAvailable").checked = book.available;
+      
+      document.getElementById("editPanel").style.display = "block";
+    }
+
+    function closeEdit() {
+      document.getElementById("editPanel").style.display = "none";
+    }
+
+    document.getElementById("editForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("editId").value;
+      
+      const body = {
+        title: document.getElementById("editTitle").value,
+        author: document.getElementById("author").value,
+        year: parseInt(document.getElementById("editYear").value),
+        available: document.getElementById("editAvailable").checked
+      };
+
+      const res = await fetch(`/books/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+
+      if (res.ok) {
+        showMessage("Zaktualizowano książkę!", "ok");
+        closeEdit();
+        loadPage(currentPage); // Odśwież dane z serwera
+      }
+    });
+
+    // START
+    loadPage(1);
+  </script>
+</body>
+</html>

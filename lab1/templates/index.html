@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Moje Notatki (API)</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; max-width: 600px; margin: 0 auto; }
+        ul { list-style-type: none; padding: 0; }
+        li { background: #f4f4f4; margin: 5px 0; padding: 10px; display: flex; justify-content: space-between;}
+        button { cursor: pointer; }
+        .delete-btn { background: #ff4c4c; color: white; border: none; padding: 5px 10px; border-radius: 3px;}
+    </style>
+</head>
+<body>
+
+    <h1>Lista Notatek</h1>
+    
+    <!-- Renderowanie notatek za pomocą Jinja2 -->
+    <ul id="notes-list">
+        {% for note in notes %}
+            <li>
+                <span>{{ note.content }}</span>
+                <!-- Przycisk do usuwania (Opcjonalne zadanie 4) -->
+<button class="delete-btn" data-id="{{ note.id }}" onclick="deleteNote(this.getAttribute('data-id'))">Usuń</button>            </li>
+        {% else %}
+            <li>Brak notatek.</li>
+        {% endfor %}
+    </ul>
+
+    <h2>Dodaj nową</h2>
+    <!-- Formularz HTML (Zadanie 3) -->
+    <form id="add-note-form">
+        <input type="text" id="note-input" placeholder="Treść notatki..." required>
+        <button type="submit">Dodaj notatkę</button>
+    </form>
+
+    <script>
+        // Obsługa wysyłania formularza przez fetch() (Zadanie 3)
+        document.getElementById('add-note-form').addEventListener('submit', function(e) {
+            e.preventDefault(); // Zapobiega standardowemu przeładowaniu strony
+            
+            const content = document.getElementById('note-input').value;
+
+            fetch('/api/notes', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ content: content })
+            })
+            .then(response => {
+                if(response.ok) {
+                    window.location.reload(); // Odświeżenie strony po dodaniu
+                }
+            });
+        });
+
+        // Obsługa usuwania notatki (Zadanie 4 opcjonalne)
+        function deleteNote(id) {
+            fetch(`/api/notes/${id}`, {
+                method: 'DELETE'
+            })
+            .then(response => {
+                if(response.ok) {
+                    window.location.reload(); // Odświeżenie strony po usunięciu
+                }
+            });
+        }
+    </script>
+</body>
+</html>
